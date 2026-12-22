@@ -1,0 +1,44 @@
+name: midnight-scary-stories
+# Montage renders on GitHub Actions (account shustrikaion-sys).
+# Voice: story split into up to 4 chunks, each on its own Gemini key
+# (secrets GEMINI_API_KEY_1..4) in parallel; missing secrets only reduce
+# parallelism. Images/music: URLs in input/images.txt, input/music.txt.
+on:
+  workflow_dispatch:
+    inputs:
+      title: {description: "Video title", required: false, default: "Midnight Scary Stories"}
+  push:
+    paths: ["input/**", "montage.py", "tts_4keys.py", ".github/workflows/montage.yml"]
+concurrency:
+  group: montage
+  cancel-in-progress: false
+jobs:
+  montage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Voice on Gemini keys in parallel (Puck, whisper)
+        env:
+          GEMINI_API_KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+          GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
+        run: python3 tts_4keys.py input/story.txt input/voice.wav
+      - name: Download images and music
+        run: |
+          mkdir -p input/img; i=0
+          while read -r url; do [ -z "$url" ] && continue; i=$((i+1));
+            curl -L --fail --retry 3 -o "input/img/$i.jpg" "$url"; done < input/images.txt
+          MUSIC_URL=$(grep -m1 "^http" input/music.txt || true); if [ -n "$MUSIC_URL" ]; then curl -L --fail --retry 3 -o input/music.mp3 "$MUSIC_URL" || echo "music download failed, rendering without music"; fi
+          ls -la input input/img
+      - name: Montage 1080x1920
+        run: |
+          if [ -s input/music.mp3 ]; then M="--music input/music.mp3"; else M=""; fi
+          python3 montage.py --images input/img/*.jpg --voice input/voice.wav $M --title "${{ inputs.title }}" --out out.mp4
+          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_name,width,height -of default=noprint_wrappers=1 out.mp4
+          echo "Rendered out.mp4, download the 'video' artifact." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: {name: video, path: out.mp4, retention-days: 7}
