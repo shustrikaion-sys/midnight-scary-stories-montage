@@ -1,2 +1,1 @@
-# one direct MP3 URL here, empty line = no music
-# retrigger 2026-12-22 after secrets check
+https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ossuary%206%20-%20Air.mp3
