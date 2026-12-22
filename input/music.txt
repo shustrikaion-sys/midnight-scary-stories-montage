@@ -1,0 +1,1 @@
+# one direct MP3 URL here, empty line = no music
